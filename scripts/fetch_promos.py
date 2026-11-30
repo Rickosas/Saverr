@@ -73,8 +73,11 @@ def fetch_ah():
             items[f"ah|wi{p['webshopId']}"] = dict(l=mech, t=end, now=p.get('currentPrice'), reg=p.get('priceBeforeBonus'), name=p.get('title'))
             keep(p)
     def search(params):
-        r = requests.get('https://api.ah.nl/mobile-services/product/search/v2', params=params, headers=H, timeout=30)
-        r.raise_for_status(); return r.json()
+        for i in range(4):     # AH weigert soms even (403/429) als we te snel vragen: even wachten en opnieuw
+            r = requests.get('https://api.ah.nl/mobile-services/product/search/v2', params=params, headers=H, timeout=30)
+            if r.status_code in (403, 429) and i < 3:
+                time.sleep(15 * (i + 1)); continue
+            r.raise_for_status(); return r.json()
     def crawl(tax_id, name):
         page = 0
         while page < 4:                       # AH toont maximaal 3000 resultaten (4 pagina's van 750)
