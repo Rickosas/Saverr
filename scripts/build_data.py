@@ -75,10 +75,16 @@ if os.path.exists(_pf):
 # AH-producten die Checkjebon (nog) niet kent, maar wel in de bonus of in onze extra zoeklijst staan (bijv. XXL Nutrition Fitmeals)
 AH_PRODUCTS = _p.get('ah_products', {}) if PROMOS else {}
 if 'ah' in current and AH_PRODUCTS:
-    _known = {it['l'].split('/')[0] for it in current['ah']['d']}
+    _known = {it['l'].split('/')[0]: it for it in current['ah']['d']}
     _added = 0
     for wi, (title, reg, size) in AH_PRODUCTS.items():
-        if 'wi' + wi in _known or not reg: continue
+        if not reg: continue
+        if 'wi' + wi in _known:
+            # Checkjebon kent het product al: naam en normale prijs van AH zelf zijn actueler (bijv. Fitshake heet nu Fitdrink)
+            k = _known['wi' + wi]
+            k['n'] = title; k['p'] = float(reg)
+            if size: k['s'] = size
+            continue
         slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
         current['ah']['d'].append({'n': title, 'p': float(reg), 's': size, 'l': f'wi{wi}/{slug}'})
         _added += 1
