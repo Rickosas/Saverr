@@ -43,12 +43,21 @@ def lidl_norm(s):
 
 
 # ------------------------------------------------------------------ Albert Heijn
+# merken/producten die we bij AH altijd compleet willen hebben (ook buiten de bonus)
+AH_EXTRA = ['xxl nutrition', 'fitmeals']
+AH_PRODUCTS = {}
+
 def fetch_ah():
     H = {'x-application': 'AHWEBSHOP', 'user-agent': 'Appie/8.22.3 Model/phone Android/13', 'content-type': 'application/json; charset=UTF-8'}
     tok = requests.post('https://api.ah.nl/mobile-auth/v1/auth/token/anonymous', headers=H, json={'clientId': 'appie'}, timeout=20).json()['access_token']
     H['Authorization'] = 'Bearer ' + tok
     SKIP = re.compile(r'volume voordeel|kaartkorting|feestfavoriet|gall', re.I)
     horizon = (datetime.date.today() + datetime.timedelta(days=45)).isoformat()
+    def keep(p):
+        # product onthouden, zodat build_data het kan toevoegen als Checkjebon het (nog) niet kent
+        reg = p.get('priceBeforeBonus') or p.get('currentPrice')
+        if p.get('webshopId') and reg and p.get('title'):
+            AH_PRODUCTS[str(p['webshopId'])] = [p['title'], reg, p.get('salesUnitSize') or '']
     def add(products):
         for p in products:
             # foto van elk AH-product bewaren (alleen de code, de rest van de URL is altijd hetzelfde)
@@ -62,6 +71,7 @@ def fetch_ah():
             if not mech or not p.get('webshopId') or SKIP.search(mech) or (end and end > horizon): continue
             if start and start > datetime.date.today().isoformat(): continue      # bonus van volgende week nog niet meetellen
             items[f"ah|wi{p['webshopId']}"] = dict(l=mech, t=end, now=p.get('currentPrice'), reg=p.get('priceBeforeBonus'), name=p.get('title'))
+            keep(p)
     def search(params):
         r = requests.get('https://api.ah.nl/mobile-services/product/search/v2', params=params, headers=H, timeout=30)
         r.raise_for_status(); return r.json()
@@ -77,7 +87,14 @@ def fetch_ah():
             if page >= (j.get('page') or {}).get('totalPages', 1): return
             time.sleep(0.3)
     # het hele assortiment per categorie doorlopen (grote categorieën per subcategorie) → de complete bonuslijst
-    cats = requests.get('https://api.ah.nl/mobile-services/v1/product-shelves/categories', headers=H, timeout=30).json()
+    try:
+        cats = requests.get('https://api.ah.nl/mobile-services/v1/product-shelves/categories', headers=H, timeout=30).json()
+        if not isinstance(cats, list): raise ValueError('geen lijst')
+    except Exception:
+        # sinds eind november 2026 bestaat die lijst niet meer: de categorieën ('Soort') uit de bonus-zoekfilters gebruiken
+        f = search({'bonus': 'true', 'size': 1, 'page': 0}).get('filters') or []
+        cats = [{'id': o['id'], 'name': o.get('label')} for x in f if x.get('id') == 'taxonomy' for o in x.get('options') or []]
+        print('AH categorieën via zoekfilters:', len(cats))
     for c in cats:
         try:
             first = search({'taxonomyId': c['id'], 'bonus': 'true', 'size': 1, 'page': 0})
@@ -95,7 +112,14 @@ def fetch_ah():
         else:
             crawl(c['id'], c.get('name'))
         time.sleep(0.3)
+    for query in AH_EXTRA:
+        try:
+            for p in search({'query': query, 'size': 200, 'page': 0}).get('products', []):
+                keep(p); add([p])
+        except Exception as e:
+            print('AH zoeken mislukt:', query, e)
     stats['ah'] = len([k for k in items if k.startswith('ah|')])
+    stats['ah_producten'] = len(AH_PRODUCTS)
 
 # ------------------------------------------------------------------ Jumbo
 MONTHS = {'jan': 1, 'feb': 2, 'mrt': 3, 'apr': 4, 'mei': 5, 'jun': 6, 'jul': 7, 'aug': 8, 'sep': 9, 'okt': 10, 'nov': 11, 'dec': 12}
@@ -297,6 +321,8 @@ for prefix in ('ah|', 'jumbo|', 'dirk|', 'dirkname|', 'dekamarkt|', 'dekamarktna
     if not any(k.startswith(prefix) for k in items):
         old = {k: v for k, v in (prev.get('items') or {}).items() if k.startswith(prefix)}
         if old: items.update(old); print('vorige acties gebruikt voor', prefix.rstrip('|'))
+if not AH_PRODUCTS and prev.get('ah_products'):
+    AH_PRODUCTS.update(prev['ah_products'])
 if not ALDI and prev.get('aldi'):
     ALDI.extend(prev['aldi']); print('vorige acties gebruikt voor aldi')
 if not items:
@@ -337,5 +363,5 @@ with open(IMG_OUT, 'w', encoding='utf-8') as f:
     json.dump(old, f, ensure_ascii=False, separators=(',', ':'))
 stats['fotos'] = {k: len(v) for k, v in old.items()}
 with open(OUT, 'w', encoding='utf-8') as f:
-    json.dump(dict(updated=datetime.date.today().isoformat(), stats=stats, items=items, aldi=ALDI), f, ensure_ascii=False, separators=(',', ':'))
+    json.dump(dict(updated=datetime.date.today().isoformat(), stats=stats, items=items, aldi=ALDI, ah_products=AH_PRODUCTS), f, ensure_ascii=False, separators=(',', ':'))
 print('Aanbiedingen opgehaald:', stats)

@@ -72,6 +72,17 @@ if os.path.exists(_pf):
     _p = json.load(open(_pf, encoding='utf-8'))
     if _p.get('updated', '') >= (datetime.date.today() - datetime.timedelta(days=8)).isoformat():
         PROMOS, ALDI_OFFERS = _p['items'], _p.get('aldi', [])
+# AH-producten die Checkjebon (nog) niet kent, maar wel in de bonus of in onze extra zoeklijst staan (bijv. XXL Nutrition Fitmeals)
+AH_PRODUCTS = _p.get('ah_products', {}) if PROMOS else {}
+if 'ah' in current and AH_PRODUCTS:
+    _known = {it['l'].split('/')[0] for it in current['ah']['d']}
+    _added = 0
+    for wi, (title, reg, size) in AH_PRODUCTS.items():
+        if 'wi' + wi in _known or not reg: continue
+        slug = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')
+        current['ah']['d'].append({'n': title, 'p': float(reg), 's': size, 'l': f'wi{wi}/{slug}'})
+        _added += 1
+    print(f'AH: {_added} extra producten toegevoegd die niet in Checkjebon staan')
 TODAY = datetime.date.today().isoformat()
 try:
     IMAGES = json.load(open(os.path.join(OUT, 'images.json'), encoding='utf-8'))
