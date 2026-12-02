@@ -1,22 +1,8 @@
-import requests, json, re, html, time
+import requests, json, re, html
 UA = {'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'accept-language': 'nl-NL,nl;q=0.9'}
 t = requests.get('https://www.lidl.nl/c/aanbiedingen/a10008785', headers=UA, timeout=40).text
-links = sorted(set(re.findall(r'href="(?:https://www\.lidl\.nl)?(/c/[^"?#]+/[as]\d+)', t)))
-print('LidlLINKS', len(links), links)
-def grids(u):
-    x = requests.get('https://www.lidl.nl' + u, headers=UA, timeout=40).text
-    out = []
-    for g in re.findall(r'data-grid-data="([^"]+)"', x):
-        try: out.append(json.loads(html.unescape(g)))
-        except Exception: pass
-    return out
-for u in links:
-    if any(s in u for s in ('voorwaarden', 'privacy', 'cookie', 'assets', 'impressum', 'herroeping')): continue
-    gs = grids(u)
-    disc = 0; food = 0
-    for d in gs:
-        cp = ((d.get('regionsPrices') or {}).get('1') or {}).get('currentPrice') or {}
-        if cp.get('oldPrice') or (d.get('lidlPlus') or []): disc += 1
-        if d.get('category') == 'Food': food += 1
-    print('LidlPAGE', u, 'tegels', len(gs), 'korting', disc, 'food', food)
-    time.sleep(0.3)
+print('LidlLEN', len(t))
+for k in ('q/api', 'fetchsize', 'campaign', 'Campaign', 'offerCampaign', 'category.id', 'categoryId', 'numFound', 'productIds', 'loadMore', 'showMore', 'Meer laden', 'Toon meer', 'offset'):
+    print('LidlKEY', k, t.count(k), [t[max(0, m.start()-120):m.start()+160].replace('\n', ' ') for m in re.finditer(re.escape(k), t)][:2])
+print('LidlPAGES', sorted(set(re.findall(r'/c/[a-z0-9-]+/a\d{8}', t)))[:40])
+print('LidlH2', [re.sub(r'<[^>]+>', '', x).strip()[:80] for x in re.findall(r'<h2[^>]*>(.*?)</h2>', t, re.S)][:30])
