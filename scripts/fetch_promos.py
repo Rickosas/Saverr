@@ -146,6 +146,18 @@ def fetch_jumbo():
         label = clean(tags[-1]) if tags else ''
         after = clean(t[m.end():m.end() + 700])
         promos.append(dict(link=link, title=title, l=label, t=until_date(after)))
+    # de pagina laat maar ~43 tegels zien, maar de paginagegevens (Nuxt) bevatten álle acties
+    try:
+        known = {p['link'] for p in promos}
+        for o in walk(nuxt_payload(t), lambda d: d.get('__typename') == 'Promotion' and d.get('url'), []):
+            if o.get('hidden') or o.get('active') is False or o['url'] in known: continue
+            tags = [x.get('text') for x in (o.get('tags') or []) if isinstance(x, dict) and not x.get('inverse') and x.get('text')]
+            if not tags: continue
+            end = ((o.get('end') or {}).get('iso') or '')[:10] or None
+            promos.append(dict(link=o['url'], title=o.get('title') or '', l=clean(tags[0]), t=end))
+            known.add(o['url'])
+    except Exception as e:
+        print('Jumbo paginagegevens niet gelezen:', e)
     seen = set()
     for pr in promos:
         if pr['link'] in seen or not pr['l']: continue
@@ -199,11 +211,15 @@ MECH = re.compile(r'gratis|voor|korting|halve', re.I)
 def fetch_detailresult(store, url):
     """Dirk en DekaMarkt draaien op hetzelfde systeem."""
     t = requests.get(url, headers=UA_WEB, timeout=30).text
-    offers = walk(nuxt_payload(t), lambda d: 'offerPrice' in d and isinstance(d.get('products'), list), [])
+    # oude opbouw: offerPrice + products; nieuwe opbouw (Dirk sinds dec 2026): actionPrice + bannerText + disclaimerEndDate
+    offers = walk(nuxt_payload(t), lambda d: ('offerPrice' in d or 'actionPrice' in d) and isinstance(d.get('products') or d.get('articles'), list), [])
     n = 0
     for o in offers:
-        sign = re.sub(r'\s+', ' ', (o.get('textPriceSign') or '')).strip()
-        end = (o.get('endDate') or '')[:10] or None
+        if 'products' not in o or not isinstance(o.get('products'), list): o['products'] = o.get('articles') or []
+        if 'offerPrice' not in o: o['offerPrice'] = o.get('actionPrice')
+        if not o.get('headerText'): o['headerText'] = o.get('description')
+        sign = re.sub(r'\s+', ' ', (o.get('textPriceSign') or o.get('bannerText') or '')).strip()
+        end = (o.get('endDate') or o.get('disclaimerEndDate') or '')[:10] or None
         mech = bool(MECH.search(sign))
         for pr in o['products']:
             if not isinstance(pr, dict) or not pr.get('productId'): continue
@@ -280,17 +296,46 @@ def fetch_aldi():
     stats['aldi'] = len(ALDI)
 
 # ------------------------------------------------------------------ Lidl
-def fetch_lidl():
+def lidl_grids():
+    """Alle producten van Lidl 'eten en drinken': via de zoekfunctie (per 48), plus de tegels op de pagina zelf."""
+    out, seen = [], set()
+    base = 'https://www.lidl.nl/q/api/search?assortment=NL&locale=nl_NL&version=v2.0.0&fetchsize=48&category.id=10068374&offset='
+    off, total = 0, None
+    while total is None or off < total:
+        try:
+            j = requests.get(base + str(off), headers=UA_WEB, timeout=30).json()
+        except Exception as e:
+            print('Lidl zoeken mislukt bij', off, e); break
+        total = min(int(j.get('numFound') or ((j.get('xPayload') or {}).get('keywordResults') or {}).get('num_items_found') or 0), 3000)
+        its = j.get('items') or []
+        if not its: break
+        for it in its:
+            d = (it.get('gridbox') or {}).get('data')
+            if isinstance(d, dict) and d.get('itemId') not in seen:
+                seen.add(d.get('itemId')); out.append(d)
+        off += 48; time.sleep(0.4)
     t = requests.get('https://www.lidl.nl/c/eten-en-drinken/s10068374', headers=UA_WEB, timeout=30).text
-    n = 0
     for g in re.findall(r'data-grid-data="([^"]+)"', t):
         try:
-            j = json.loads(html.unescape(g))
+            d = json.loads(html.unescape(g))
         except Exception:
             continue
+        if d.get('itemId') not in seen:
+            seen.add(d.get('itemId')); out.append(d)
+    stats['lidl_producten'] = len(out)
+    return out
+
+def fetch_lidl():
+    n = 0
+    for j in lidl_grids():
         title = j.get('fullTitle') or j.get('title')
         rp = j.get('regionsPrices') or {}
         reg = rp.get('1') or (next(iter(rp.values())) if rp else None)
+        if not reg and isinstance(j.get('price'), dict):
+            pr_ = j['price']
+            reg = {'currentPrice': {'price': pr_.get('price'), 'oldPrice': pr_.get('oldPrice') or (pr_.get('discount') or {}).get('deletedPrice'),
+                                    'endDate': ((j.get('ribbons') or [{}])[0] or {}).get('endDate') or ''},
+                   'currentLidlPlusPrice': {'price': (j.get('lidlPlus') or [{}])[0].get('price') if isinstance(j.get('lidlPlus'), list) else None}}
         if not title or not reg: continue
         cur = reg.get('currentPrice') or {}
         plus = (reg.get('currentLidlPlusPrice') or {}).get('price') or {}
@@ -308,8 +353,19 @@ def fetch_lidl():
         n += 1
     stats['lidl'] = n
 
-for name, fn in (('Albert Heijn', fetch_ah), ('Jumbo', fetch_jumbo), ('Dirk', fetch_dirk), ('DekaMarkt', fetch_deka),
-                 ('Poiesz', fetch_poiesz), ('Lidl', fetch_lidl), ('Aldi', fetch_aldi)):
+STORES_RUN = (('Albert Heijn', fetch_ah), ('Jumbo', fetch_jumbo), ('Dirk', fetch_dirk), ('DekaMarkt', fetch_deka),
+              ('Poiesz', fetch_poiesz), ('Lidl', fetch_lidl), ('Aldi', fetch_aldi))
+if os.environ.get('SAVERR_ONLY'):      # testen: alleen deze winkels, niets opslaan
+    for name, fn in STORES_RUN:
+        if name.lower() in os.environ['SAVERR_ONLY'].lower().split(','):
+            try: fn()
+            except Exception as e: print(name, 'mislukt', e)
+    print('TEST', stats)
+    for pre in ('jumbo|', 'dirk|', 'lidlname|', 'dekamarkt|'):
+        ks = [k for k in items if k.startswith(pre)]
+        print(pre, len(ks), [(k, items[k]) for k in ks[:4]])
+    sys.exit(0)
+for name, fn in STORES_RUN:
     try:
         fn()
     except Exception as e:

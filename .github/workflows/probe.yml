@@ -6,3 +6,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: pip install requests && python3 scripts/probe.py
+      - run: SAVERR_ONLY=dirk,jumbo,lidl,dekamarkt python3 scripts/fetch_promos.py
