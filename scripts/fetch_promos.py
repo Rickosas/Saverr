@@ -139,25 +139,28 @@ def clean(s): return re.sub(r'\s+', ' ', html.unescape(re.sub(r'<[^>]+>|<!--.*?-
 def fetch_jumbo():
     t = requests.get('https://www.jumbo.com/aanbiedingen/nu', headers=UA_WEB, timeout=30).text
     promos = []
-    for m in re.finditer(r'<a href="(/aanbiedingen/[^"#?]+/\d+)" class="title-link"[^>]*>(.*?)</a>', t, re.S):
-        link, title = m.group(1), clean(m.group(2))
-        before = t[max(0, m.start() - 2500):m.start()]
-        tags = re.findall(r'data-testid="jum-tag"[^>]*>(.*?)</span>', before, re.S)
-        label = clean(tags[-1]) if tags else ''
-        after = clean(t[m.end():m.end() + 700])
-        promos.append(dict(link=link, title=title, l=label, t=until_date(after)))
-    # de pagina laat maar ~43 tegels zien, maar de paginagegevens (Nuxt) bevatten álle acties
+    # de pagina laat maar ~43 tegels zien, maar de paginagegevens (Nuxt) bevatten álle acties, met nette labels
     try:
-        known = {p['link'] for p in promos}
+        known = set()
         for o in walk(nuxt_payload(t), lambda d: d.get('__typename') == 'Promotion' and d.get('url'), []):
             if o.get('hidden') or o.get('active') is False or o['url'] in known: continue
             tags = [x.get('text') for x in (o.get('tags') or []) if isinstance(x, dict) and not x.get('inverse') and x.get('text')]
             if not tags: continue
+            alltags = ' '.join(str(x.get('text') or '') for x in (o.get('tags') or []) if isinstance(x, dict))
+            if re.search(r'\bonline\b', alltags, re.I): continue      # alleen bij online bestellen: niet in de winkel
             end = ((o.get('end') or {}).get('iso') or '')[:10] or None
             promos.append(dict(link=o['url'], title=o.get('title') or '', l=clean(tags[0]), t=end))
             known.add(o['url'])
     except Exception as e:
         print('Jumbo paginagegevens niet gelezen:', e)
+    if not promos:   # terugval: de getoonde tegels
+        for m in re.finditer(r'<a href="(/aanbiedingen/[^"#?]+/\d+)" class="title-link"[^>]*>(.*?)</a>', t, re.S):
+            link, title = m.group(1), clean(m.group(2))
+            before = t[max(0, m.start() - 2500):m.start()]
+            tags = re.findall(r'data-testid="jum-tag"[^>]*>(.*?)</span>', before, re.S)
+            label = clean(tags[-1]) if tags else ''
+            after = clean(t[m.end():m.end() + 700])
+            promos.append(dict(link=link, title=title, l=label, t=until_date(after)))
     seen = set()
     for pr in promos:
         if pr['link'] in seen or not pr['l']: continue
