@@ -1,5 +1,5 @@
 // Saverr service worker: laat de app offline openen en houdt de prijsdata vers.
-const VERSION = 'saverr-v16';
+const VERSION = 'saverr-v17';
 const SHELL = ['./', 'index.html', 'app.js', 'planner.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon.png', 'fonts/archivo.woff'];
 
 self.addEventListener('install', e => {

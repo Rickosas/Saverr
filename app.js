@@ -102,7 +102,7 @@ const rowWas = r => rowPromo(r) ? Math.max(r[2], r[5]||0) : r[5];
 const rowKey = r => r[0]+'|'+r[4];
 const rowStore = (r,src) => (src||catalog||DROPS_SRC).stores[r[0]];
 let DROPS_SRC = null;
-const rowUrl = (r,src) => (src||catalog||DROPS_SRC).urls[r[0]] + r[4];
+const rowUrl = (r,src) => /^https?:/.test(r[4]) ? r[4] : (src||catalog||DROPS_SRC).urls[r[0]] + r[4];
 const cKey = (sid,link) => 'c:'+sid+'|'+link;
 
 async function loadData(){
@@ -483,7 +483,7 @@ function openRow(sid, link){
   const k=cKey(sid,link), f=st.cfavs[k];
   if(!r && f) r=[si,f.name,f.price,f.size,link,f.was||0,f.promo||0,f.img||0,f.name.toLowerCase()];
   if(!r){ loadCatalog(); return push('Product laden…'); }
-  const url=(src||DROPS_SRC).urls[si]+link, now=rowNow(r), reg=rowWas(r)||r[2], pr=rowPromo(r), key=k+'|'+now;
+  const url=/^https?:/.test(link) ? link : (src||DROPS_SRC).urls[si]+link, now=rowNow(r), reg=rowWas(r)||r[2], pr=rowPromo(r), key=k+'|'+now;
   let similar='';
   if(src){ const toks=r[8].split(/\s+/).filter(t=>t.length>3&&!/^\d/.test(t)).slice(0,4);
     if(toks.length>=2){ const sim=src.rows.filter(x=>x[0]!==si&&toks.filter(t=>x[8].includes(t)).length>=Math.min(3,toks.length)&&(!r[3]||!x[3]||x[3].replace(/\D/g,'')===r[3].replace(/\D/g,''))).sort((a,b)=>rowNow(a)-rowNow(b)).slice(0,5);

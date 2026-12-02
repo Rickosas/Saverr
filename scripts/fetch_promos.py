@@ -240,7 +240,10 @@ def fetch_detailresult(store, url):
             # ook op productnaam opslaan (DekaMarkt gebruikt op de site andere nummers dan in de prijsdata)
             nm = ((pr.get('productInformation') or {}).get('headerText') or '')
             if nm and pim: img(store + 'name', lidl_norm(nm), f'https://web-fileserver.{"dirk" if store == "dirk" else "dekamarkt"}.nl/' + pim)
-            if nm: items[f"{store}name|{lidl_norm(nm)}"] = items[f"{store}|{pr['productId']}"]
+            if nm:
+                # productnaam en verpakking bewaren: zo kan build_data producten toevoegen die Checkjebon niet kent
+                items[f"{store}|{pr['productId']}"].update(pname=nm, size=(pr.get('productInformation') or {}).get('packaging') or '')
+                items[f"{store}name|{lidl_norm(nm)}"] = items[f"{store}|{pr['productId']}"]
             n += 1
     stats[store] = n
 
@@ -368,7 +371,9 @@ def fetch_lidl():
         if end.startswith('2200'): end = None
         il = j.get('imageList_V1') or []
         if il: img('lidlname', lidl_norm(title), il[0].get('image'))
-        items[f'lidlname|{lidl_norm(title)}'] = dict(l=label, t=end or None, unit=unit, reg=old or (price if not label.startswith('Folderprijs') else None), name=title)
+        items[f'lidlname|{lidl_norm(title)}'] = dict(l=label, t=end or None, unit=unit, reg=old or (price if not label.startswith('Folderprijs') else None), name=title,
+                                                     url=('https://www.lidl.nl' + j['canonicalUrl']) if j.get('canonicalUrl') else '',
+                                                     size=((cur.get('packaging') or {}).get('text') or ''))
         n += 1
     stats['lidl'] = n
 

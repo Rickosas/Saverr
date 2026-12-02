@@ -266,6 +266,32 @@ for i, s in enumerate(stores_present):
         row = [i, it['n'], round(it['p'], 2), it.get('s') or '', it['l'], w, pr, image_for(s, it)]
         rows.append(row)
         if w or pr: drops.append(row)
+# Aanbiedingen van Dirk, DekaMarkt en Lidl voor producten die Checkjebon niet kent: als losse producten toevoegen
+def _slug(s): return re.sub(r'[^a-z0-9]+', '-', s.lower()).strip('-')
+for _st in ('dirk', 'dekamarkt', 'lidl'):
+    if _st not in current: continue
+    _si = stores_present.index(_st)
+    _ids = {it['l'].rstrip('/').rsplit('/', 1)[-1] for it in current[_st]['d']}
+    _names = {lidl_norm(it['n']) for it in current[_st]['d']}
+    _pre = 'lidlname|' if _st == 'lidl' else _st + '|'
+    _seen, _n = set(), 0
+    for k, pr in PROMOS.items():
+        if not k.startswith(_pre) or (pr.get('t') and pr['t'] < TODAY): continue
+        name = pr.get('pname') if _st != 'lidl' else pr.get('name')
+        reg = pr.get('reg')
+        if not name or not reg: continue
+        nn = lidl_norm(name)
+        pid = k.split('|', 1)[1]
+        if nn in _names or nn in _seen or (_st != 'lidl' and pid in _ids): continue
+        mod = (1, pr['unit']) if pr.get('unit') else promo_model(pr['l'], reg, pr.get('now'))
+        if not mod or not (0.2 * reg <= mod[1] <= reg * 0.98): continue
+        link = pr.get('url') if _st == 'lidl' else f'{_slug(name)}/{pid}'
+        if not link: continue
+        im = (IMAGES.get('lidlname', {}).get(nn) if _st == 'lidl' else (IMAGES.get(_st, {}).get(pid) or IMAGES.get(_st + 'name', {}).get(nn))) or ''
+        row = [_si, name, round(float(reg), 2), pr.get('size') or '', link, 0, [pr['l'], mod[0], round(mod[1], 2), pr.get('t') or ''], im]
+        rows.append(row); drops.append(row); _seen.add(nn); _n += 1
+    print(f'{_st}: {_n} aanbiedingen toegevoegd die niet in Checkjebon staan')
+
 # Aldi zit niet in de Checkjebon-data: de aanbiedingen voegen we als losse producten toe
 TODAY_ = datetime.date.today().isoformat()
 aldi_offers = [a for a in ALDI_OFFERS if not a[6] or a[6] >= TODAY_]
