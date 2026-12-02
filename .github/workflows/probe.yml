@@ -5,5 +5,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install requests && python3 scripts/probe.py
-      - run: SAVERR_ONLY=dirk,jumbo,lidl,dekamarkt python3 scripts/fetch_promos.py
+      - run: pip install requests
+      - run: SAVERR_ONLY=lidl,jumbo python3 scripts/fetch_promos.py

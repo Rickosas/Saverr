@@ -317,14 +317,27 @@ def lidl_grids():
             if isinstance(d, dict) and d.get('itemId') not in seen:
                 seen.add(d.get('itemId')); out.append(d)
         off += 48; time.sleep(0.4)
-    t = requests.get('https://www.lidl.nl/c/eten-en-drinken/s10068374', headers=UA_WEB, timeout=30).text
-    for g in re.findall(r'data-grid-data="([^"]+)"', t):
+    # de pagina's zelf: eten & drinken, de weekacties ('Aanbiedingen vanaf maandag') en andere actiepagina's die daar gelinkt staan
+    pages, done = ['/c/eten-en-drinken/s10068374', '/c/aanbiedingen/a10008785'], set()
+    while pages and len(done) < 12:
+        u = pages.pop(0)
+        if u in done: continue
+        done.add(u)
         try:
-            d = json.loads(html.unescape(g))
-        except Exception:
-            continue
-        if d.get('itemId') not in seen:
-            seen.add(d.get('itemId')); out.append(d)
+            t = requests.get('https://www.lidl.nl' + u, headers=UA_WEB, timeout=30).text
+        except Exception as e:
+            print('Lidl pagina mislukt', u, e); continue
+        for link in re.findall(r'href="(?:https://www\.lidl\.nl)?(/c/[a-z0-9-]*(?:aanbieding|vanaf|weekend|actie|deze-week|volgende-week)[a-z0-9-]*/[as]\d+)', t):
+            if link not in done and link not in pages: pages.append(link)
+        for g in re.findall(r'data-grid-data="([^"]+)"', t):
+            try:
+                d = json.loads(html.unescape(g))
+            except Exception:
+                continue
+            if d.get('itemId') not in seen:
+                seen.add(d.get('itemId')); out.append(d)
+        time.sleep(0.4)
+    stats['lidl_paginas'] = sorted(done)
     stats['lidl_producten'] = len(out)
     return out
 
