@@ -360,12 +360,15 @@ def fetch_lidl():
             unit, label, end = price, 'Actie €' + euro_txt(price), (cur.get('endDate') or '')[:10]
         elif plus.get('price') and price and plus['price'] < price:
             unit, label, end = plus['price'], 'Lidl Plus €' + euro_txt(plus['price']), (plus.get('endDate') or '')[:10]
+        elif price and (cur.get('endDate') or '2200')[:4] != '2200':
+            # weekactie uit de folder zonder 'van'-prijs: build_data toont hem alleen als hij onder de normale prijs ligt
+            unit, label, end, old = price, 'Folderprijs €' + euro_txt(price), (cur.get('endDate') or '')[:10], None
         else:
             continue
         if end.startswith('2200'): end = None
         il = j.get('imageList_V1') or []
         if il: img('lidlname', lidl_norm(title), il[0].get('image'))
-        items[f'lidlname|{lidl_norm(title)}'] = dict(l=label, t=end or None, unit=unit, reg=old or price, name=title)
+        items[f'lidlname|{lidl_norm(title)}'] = dict(l=label, t=end or None, unit=unit, reg=old or (price if not label.startswith('Folderprijs') else None), name=title)
         n += 1
     stats['lidl'] = n
 
