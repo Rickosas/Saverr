@@ -1,42 +1,73 @@
 import requests, json, re, html, sys
-sys.path.insert(0, 'scripts')
 UA = {'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36', 'accept-language': 'nl-NL,nl;q=0.9'}
 def sec(t): print('\n=====', t)
+def short(o, n=1500): return json.dumps(o, ensure_ascii=False, default=str)[:n]
+def nuxt_payload(t):
+    arr = json.loads(re.search(r'id="__NUXT_DATA__"[^>]*>(.*?)</script>', t, re.S).group(1))
+    memo, busy = {}, set()
+    def res(i):
+        # Nuxt-payload: getallen verwijzen naar andere plekken in de lijst; elk item maar één keer uitpakken
+        if not isinstance(i, int) or isinstance(i, bool): return i
+        if i in memo: return memo[i]
+        if i in busy or i < 0 or i >= len(arr): return None
+        busy.add(i); v = arr[i]
+        if isinstance(v, list):
+            out = res(v[1]) if (v and v[0] in ('ShallowReactive', 'Reactive', 'Ref', 'ShallowRef')) else [res(x) for x in v]
+        elif isinstance(v, dict):
+            out = {k: res(x) for k, x in v.items()}
+        else:
+            out = v
+        busy.discard(i); memo[i] = out
+        return out
+    return res(0)
+
+def walk(o, pred, out):
+    if isinstance(o, dict):
+        if pred(o): out.append(o)
+        for v in o.values(): walk(v, pred, out)
+    elif isinstance(o, list):
+        for v in o: walk(v, pred, out)
+    return out
+
+
 # ---------- DIRK
 sec('DIRK')
-r = requests.get('https://www.dirk.nl/aanbiedingen', headers=UA, timeout=40); t = r.text
-print(r.status_code, len(t), 'NUXT_DATA' in t, '__NUXT__' in t, '__NEXT_DATA__' in t)
-for k in ('offerPrice', 'textPriceSign', 'normalPrice', 'productId', 'offerId', 'endDate', 'api.dirk', 'graphql', 'web-gateway'):
-    print(k, t.count(k))
-print(re.findall(r'https://[a-z0-9.-]*dirk[a-z0-9.-]*\.nl/[^"\' ]{0,80}', t)[:20])
-m = re.search(r'id="__NUXT_DATA__"[^>]*>(.*?)</script>', t, re.S)
-if m:
-    arr = json.loads(m.group(1)); print('nuxt len', len(arr))
-    keys = {}
-    for v in arr:
-        if isinstance(v, dict):
-            for k in v: keys[k] = keys.get(k, 0) + 1
-    print(sorted(keys.items(), key=lambda x: -x[1])[:80])
+t = requests.get('https://www.dirk.nl/aanbiedingen', headers=UA, timeout=40).text
+root = nuxt_payload(t)
+offers = walk(root, lambda d: 'offerId' in d, [])
+print('offers', len(offers))
+for o in offers[:3]: print('OFFER', short(o, 2500))
+prods = walk(root, lambda d: 'offerPrice' in d and 'productId' in d, [])
+print('prods', len(prods)); print('PROD', short(prods[0], 1200) if prods else '')
 # ---------- JUMBO
 sec('JUMBO')
-r = requests.get('https://www.jumbo.com/aanbiedingen/nu', headers=UA, timeout=40); t = r.text
-print(r.status_code, len(t), t.count('class="title-link"'), len(set(re.findall(r'/aanbiedingen/[^"#?]+/\d+', t))))
-print(re.findall(r'(?:totaal|total|aantal)[^<]{0,80}', t, re.I)[:8])
-print(re.findall(r'href="(/aanbiedingen/[^"]+)"', t)[:5], re.findall(r'[?&](?:offSet|offset|page|pageSize)=\d+', t)[:10])
-for u in ['https://www.jumbo.com/aanbiedingen/nu?offSet=24', 'https://www.jumbo.com/aanbiedingen/nu?page=2',
-          'https://mobileapi.jumbo.com/v17/promotion-overview', 'https://mobileapi.jumbo.com/v17/promotions?count=100&offset=0',
-          'https://mobileapi.jumbo.com/v17/search?offset=0&limit=30&filters=promotion']:
-    try:
-        x = requests.get(u, headers=UA, timeout=30); print('URL', u, x.status_code, len(x.text), x.text[:300].replace('\n', ' '))
-        if 'aanbiedingen/nu' in u: print('  promos', len(set(re.findall(r'/aanbiedingen/[^"#?]+/\d+', x.text))))
-    except Exception as e: print('URL', u, e)
+t = requests.get('https://www.jumbo.com/aanbiedingen/nu', headers=UA, timeout=40).text
+print('graphql urls', set(re.findall(r'https://[^"\']*graphql[^"\']*', t)))
+for k in ('totalCount', 'total', 'promotionId', 'offSet', 'pageSize', '"count"'):
+    print(k, t.count(k))
+i = t.find('totalCount'); print(t[i-300:i+200] if i > 0 else '')
+m = re.search(r'id="__NUXT_DATA__"[^>]*>(.*?)</script>', t, re.S)
+if m:
+    root = nuxt_payload(t)
+    ps = walk(root, lambda d: 'promotionId' in d or ('tags' in d and 'title' in d and 'url' in d), [])
+    print('nuxt promo-like', len(ps)); print(short(ps[:2], 2000))
+    keys = {}
+    for v in json.loads(m.group(1)):
+        if isinstance(v, dict):
+            for k in v: keys[k] = keys.get(k, 0) + 1
+    print(sorted(keys.items(), key=lambda x: -x[1])[:70])
+for u in ['https://www.jumbo.com/aanbiedingen/nu?offSet=48', 'https://www.jumbo.com/aanbiedingen/nu?pageSize=200', 'https://www.jumbo.com/aanbiedingen/nu?offset=48&limit=48']:
+    x = requests.get(u, headers=UA, timeout=40).text
+    print('URL', u, sorted(set(re.findall(r'/aanbiedingen/[^"#?]+/(\d+)', x)))[:8], len(set(re.findall(r'/aanbiedingen/[^"#?]+/\d+', x))))
 # ---------- LIDL
 sec('LIDL')
-r = requests.get('https://www.lidl.nl/c/eten-en-drinken/s10068374', headers=UA, timeout=40); t = r.text
-print(r.status_code, len(t), t.count('data-grid-data'))
-print(sorted(set(re.findall(r'href="(/c/[^"]+)"', t)))[:60])
-h = requests.get('https://www.lidl.nl/', headers=UA, timeout=40).text
-print('home', len(h), sorted(set(re.findall(r'href="(?:https://www\.lidl\.nl)?(/c/[^"]+)"', h)))[:80])
-for u in ['https://www.lidl.nl/q/api/search?assortment=NL&locale=nl_NL&version=v2.0.0&fetchsize=48&offset=0&category.id=10068374',
-          'https://www.lidl.nl/q/api/search?assortment=NL&locale=nl_NL&version=v2.0.0&fetchsize=48&offset=0&q=aanbieding']:
-    x = requests.get(u, headers=UA, timeout=30); print('URL', u, x.status_code, x.text[:400].replace('\n', ' '))
+base = 'https://www.lidl.nl/q/api/search?assortment=NL&locale=nl_NL&version=v2.0.0&fetchsize=48&offset=0'
+for cid in ('10068374', '10008785', 'a10008785'):
+    x = requests.get(base + '&category.id=' + cid, headers=UA, timeout=30)
+    try:
+        j = x.json(); print('CAT', cid, j.get('numFound'), (j.get('xPayload') or {}).get('keywordResults'), len(j.get('items', [])))
+        if j.get('items'):
+            it = j['items'][0]; print('ITEM', short(it, 3000))
+    except Exception as e: print('CAT', cid, x.status_code, e, x.text[:200])
+t = requests.get('https://www.lidl.nl/c/aanbiedingen/a10008785', headers=UA, timeout=40).text
+print('aanb page', len(t), t.count('data-grid-data'), sorted(set(re.findall(r'href="(?:https://www\.lidl\.nl)?(/c/[^"]+)"', t)))[:60])
