@@ -1,5 +1,7 @@
 name: probe
 on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   probe:
     runs-on: ubuntu-latest
@@ -10,8 +12,9 @@ jobs:
           python3 -m playwright install --with-deps chromium
           python3 scripts/probe.py
           cp /tmp/live.png pimg/
-      - uses: actions/upload-artifact@v4
-        with:
-          name: pimg
-          path: pimg/
-          retention-days: 2
+      - run: |
+          cd pimg
+          git init -q -b preview-photos
+          git config user.name "saverr-bot"; git config user.email "saverr-bot@users.noreply.github.com"
+          git add . && git commit -q -m "Foto's voor het voorbeeld"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview-photos
