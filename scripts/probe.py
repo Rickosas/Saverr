@@ -1,67 +1,57 @@
-import re, json, asyncio
+import re, json, asyncio, requests
 UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36'
 def short(o, n=1500): return json.dumps(o, ensure_ascii=False, default=str)[:n]
 from playwright.async_api import async_playwright
 
-async def grab(store, url, scrolls=6, clicks=()):
+async def hoogvliet():
     async with async_playwright() as p:
         b = await p.chromium.launch()
-        ctx = await b.new_context(locale='nl-NL', user_agent=UA)
-        page = await ctx.new_page()
-        seen = []
-        async def on_resp(r):
-            if 'json' in r.headers.get('content-type', ''):
-                try: seen.append((r.url, r.request.method, r.request.post_data, await r.text()))
-                except Exception: pass
-        page.on('response', on_resp)
-        try: await page.goto(url, wait_until='networkidle', timeout=60000)
-        except Exception as e: print('P', store, 'goto', e)
-        await page.wait_for_timeout(4000)
-        for _ in range(scrolls):
-            await page.mouse.wheel(0, 4000); await page.wait_for_timeout(1500)
-        for sel in clicks:
-            try: await page.click(sel, timeout=5000); await page.wait_for_timeout(4000)
-            except Exception as e: print('P', store, 'click', sel, str(e)[:100])
-        print('P', store, 'title', await page.title())
-        txt = re.sub(r'\s+', ' ', await page.inner_text('body'))
-        print('P', store, 'body', txt[:700])
+        page = await (await b.new_context(locale='nl-NL', user_agent=UA)).new_page()
+        await page.goto('https://www.hoogvliet.com/aanbiedingen', wait_until='networkidle', timeout=60000)
+        await page.wait_for_timeout(3000)
+        h = await page.content()
+        print('P hoog html', len(h), 'child_skus', h.count('child_skus'), 'scripts', re.findall(r'<script[^>]*id="([^"]+)"', h)[:10])
+        print('P hoog statevars', re.findall(r'window\.(__[A-Z_]+__)', h)[:10])
+        i = h.find('Koggelandse')
+        print('P hoog ctx', re.sub(r'\s+', ' ', h[max(0, i - 2500):i + 800])[:3300])
+        # probeer de catalogus-API vanuit de pagina met andere types
+        for body in [{'type': 'productsByCategoryUrl', 'args': {'url': 'aanbiedingen'}},
+                     {'type': 'productsByCategory', 'args': {'url_path': 'aanbiedingen'}},
+                     {'type': 'promotions', 'args': {}},
+                     {'type': 'productsBySearch', 'args': {'search': 'aanbieding'}}]:
+            body['context'] = {'calculationDate': '2026-12-07'}
+            r = await page.evaluate("""async (b) => { const r = await fetch('/api/catalog', {method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(b)}); return r.status + ' ' + (await r.text()).slice(0, 400); }""", body)
+            print('P hoog try', body['type'], r)
+        js = re.findall(r'src="([^"]+\.js)"', h)
+        print('P hoog js', js[:15])
+        for u in js:
+            if not u.startswith('http'): u = 'https://hoogvliet.nl' + u
+            try:
+                s = await page.evaluate("async (u) => (await fetch(u)).text()", u)
+            except Exception: continue
+            types = sorted(set(re.findall(r'type:\s*"([a-zA-Z]+)"', s)) | set(re.findall(r'"type":\s*"([a-zA-Z]+(?:By|For)[a-zA-Z]+)"', s)))
+            if types: print('P hoog jstypes', u[-60:], types[:60])
         await b.close()
-        return seen
 
-def plus(seen):
-    for u, m, pd, body in seen:
-        if 'GetPromotionList' in u:
-            j = json.loads(body)
-            lst = j['data']['PromotionOfferList']['List']
-            print('P plus listlen', len(lst), 'post', (pd or '')[:600])
-            types = {}
-            for it in lst:
-                for k, v in it.items():
-                    if isinstance(v, dict) and any(v.values()): types[k] = types.get(k, 0) + 1
-            print('P plus types', types)
-            n = 0
-            for it in lst:
-                for k, v in it.items():
-                    if k != 'ProductPromotionBanner' and isinstance(v, dict) and any(v.values()) and n < 3:
-                        print('P plus item', k, short(v, 2500)); n += 1
+def vomar():
+    t = requests.get('https://www.vomar.nl/acties', headers={'user-agent': UA}, timeout=40).text
+    u = re.findall(r'https://view\.publitas\.com/[^"\']+', t)[:5]
+    print('P vomar publitas', u)
+    s = requests.get('https://view.publitas.com/folder-deze-week/online-weekfolder-week-50/spreads.json', headers={'user-agent': UA}, timeout=40)
+    print('P vomar spreads', s.status_code, len(s.text))
+    try:
+        j = s.json(); sp = j[0] if isinstance(j, list) else j
+        print('P vomar keys', list(sp.keys()), 'pagekeys', list(sp['pages'][0].keys()))
+        hs = [h for x in j for h in (x.get('hotspots') or [])]
+        print('P vomar hotspots', len(hs)); print('P vomar hs', short(hs[:3], 2500))
+    except Exception as e: print('P vomar err', e)
 
-def hoog(seen):
-    cats = [(u, pd, body) for u, m, pd, body in seen if '/api/catalog' in u]
-    print('P hoog catalog calls', len(cats))
-    for u, pd, body in cats[:6]:
-        j = json.loads(body); print('P hoog call', u[:200], 'post', (pd or '')[:400], 'n', len(j.get('data') or []))
-    for u, pd, body in cats[:1]:
-        j = json.loads(body)
-        for it in (j.get('data') or [])[:2]: print('P hoog item', short(it, 2500))
+def spar():
+    t = requests.get('https://www.spar.nl/aanbiedingen/', headers={'user-agent': UA}, timeout=40).text
+    body = t[t.find('<main'):]
+    txt = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' | ', body))
+    print('P spar text', txt[:2500])
+    i = body.find('aanbieding-1')
+    print('P spar tile', re.sub(r'\s+', ' ', body[max(0, i - 1500):i + 1500])[:3000])
 
-def generic(store, seen):
-    for u, m, pd, body in sorted(seen, key=lambda x: -len(x[3]))[:10]:
-        print('P', store, 'json', len(body), m, u[:220], '| post', (pd or '')[:200], '|', body[:600].replace('\n', ' '))
-
-async def main():
-    plus(await grab('plus', 'https://www.plus.nl/aanbiedingen'))
-    hoog(await grab('hoogvliet', 'https://www.hoogvliet.com/aanbiedingen', scrolls=10))
-    generic('vomar', await grab('vomar', 'https://www.vomar.nl/acties'))
-    generic('spar', await grab('spar', 'https://www.spar.nl/aanbiedingen/'))
-    generic('sparfolder', await grab('sparfolder', 'https://www.spar.nl/aanbiedingen/folder/'))
-asyncio.run(main())
+vomar(); spar(); asyncio.run(hoogvliet())
