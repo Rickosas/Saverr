@@ -50,5 +50,6 @@ jobs:
             echo "Geen nieuwe prijzen."
           else
             git commit -m "Prijzen bijgewerkt $(date +%Y-%m-%d)"
+            git pull --rebase -X theirs origin main || true   # tussentijdse wijzigingen eerst ophalen
             git push
           fi
