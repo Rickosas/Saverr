@@ -5,4 +5,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: pip install requests && python3 scripts/probe.py
+      - run: pip install requests playwright && python3 -m playwright install --with-deps chromium && python3 scripts/probe.py
