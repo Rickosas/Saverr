@@ -53,7 +53,7 @@ async def capture(url, want, scrolls=6, extra=None):
 # ---------------------------------------------------------------- PLUS
 async def fetch_plus():
     got = await capture('https://www.plus.nl/aanbiedingen', 'GetPromotionList')
-    items, offers = {}, []
+    items, offers, seen = {}, [], set()
     for _, _, body in got:
         lst = json.loads(body)['data']['PromotionOfferList']['List']
         for cat in lst:
@@ -61,6 +61,10 @@ async def fetch_plus():
                 if o.get('IsFreeDeliveryOffer'): continue
                 end = (o.get('EndDate') or '')[:10]
                 if end and end < TODAY: continue
+                if (o.get('StartDate') or '')[:10] > TODAY: continue      # acties van volgende week nog niet tonen
+                oid = (o.get('PromotionID'), o.get('Offer_Id'), o.get('Slug'))
+                if oid in seen: continue
+                seen.add(oid)
                 new = num(o.get('NewPrice'))
                 reg = num(o.get('PriceOriginal_Product'))
                 hi, lo = num(o.get('PriceOriginal_Highest')), num(o.get('PriceOriginal_Lowest'))
