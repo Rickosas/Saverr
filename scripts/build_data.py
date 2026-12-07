@@ -72,6 +72,13 @@ if os.path.exists(_pf):
     _p = json.load(open(_pf, encoding='utf-8'))
     if _p.get('updated', '') >= (datetime.date.today() - datetime.timedelta(days=8)).isoformat():
         PROMOS, ALDI_OFFERS = _p['items'], _p.get('aldi', [])
+# PLUS en Hoogvliet: uit de browser-ophaler (scripts/fetch_browser.py)
+BROWSER = {}
+_bf = os.path.join(OUT, 'promos_browser.json')
+if os.path.exists(_bf):
+    BROWSER = json.load(open(_bf, encoding='utf-8'))
+    if BROWSER.get('updated', '') < (datetime.date.today() - datetime.timedelta(days=8)).isoformat(): BROWSER = {}
+    PROMOS.update(BROWSER.get('plus_items') or {})
 # AH-producten die Checkjebon (nog) niet kent, maar wel in de bonus of in onze extra zoeklijst staan (bijv. XXL Nutrition Fitmeals)
 AH_PRODUCTS = _p.get('ah_products', {}) if PROMOS else {}
 if 'ah' in current and AH_PRODUCTS:
@@ -121,11 +128,14 @@ def promo_key(store, item):
         if k in PROMOS: return k
         k = store + 'name|' + lidl_norm(item['n'])          # anders op exacte productnaam
         return k if k in PROMOS else None
+    if store == 'plus':
+        k = 'plus|' + link.rstrip('/').rsplit('-', 1)[-1]          # de link eindigt op het PLUS-artikelnummer
+        return k if k in PROMOS else None
     if store == 'lidl':
         k = 'lidlname|' + lidl_norm(item['n'])   # alleen een exact gelijke productnaam
         return k if k in PROMOS else None
     return None
-PROMO_STORES = ('ah', 'jumbo', 'dirk', 'dekamarkt', 'poiesz', 'lidl')
+PROMO_STORES = ('ah', 'jumbo', 'dirk', 'dekamarkt', 'poiesz', 'lidl', 'plus')
 
 def _num(x): return float(x.replace(',', '.'))
 def promo_model(label, reg, now=None):
@@ -291,6 +301,24 @@ for _st in ('dirk', 'dekamarkt', 'lidl'):
         row = [_si, name, round(float(reg), 2), pr.get('size') or '', link, 0, [pr['l'], mod[0], round(mod[1], 2), pr.get('t') or ''], im]
         rows.append(row); drops.append(row); _seen.add(nn); _n += 1
     print(f'{_st}: {_n} aanbiedingen toegevoegd die niet in Checkjebon staan')
+
+# PLUS- en Hoogvliet-aanbiedingen die niet aan een bekend product gekoppeld zijn (groepsacties zoals 'Alle Ariel',
+# of producten die Checkjebon niet kent): als losse aanbieding tonen
+for _st, _key in (('plus', 'plus_offers'), ('hoogvliet', 'hoogvliet_offers')):
+    if _st not in current or not BROWSER.get(_key): continue
+    _si = stores_present.index(_st)
+    _skus = {it['l'].rstrip('/').rsplit('-', 1)[-1] for it in current[_st]['d']} if _st == 'plus' else set()
+    _n = 0
+    for o in BROWSER[_key]:
+        if (o.get('until') and o['until'] < TODAY) or not o.get('price') or not o.get('strike'): continue
+        if o.get('sku') and o['sku'] in _skus: continue          # zit al bij het gewone product
+        price, strike = float(o['price']), float(o['strike'])
+        mod = promo_model(o['label'], strike, price) or (1, price)
+        if not (0.2 * strike <= mod[1] <= strike * 0.98): mod = (1, price)
+        if not (0.2 * strike <= mod[1] <= strike * 0.98): continue
+        row = [_si, o['name'], round(strike, 2), o.get('size') or '', o['link'], 0, [o['label'], mod[0], round(mod[1], 2), o.get('until') or ''], o.get('img') or '']
+        rows.append(row); drops.append(row); _n += 1
+    print(f'{_st}: {_n} losse aanbiedingen toegevoegd')
 
 # Aldi zit niet in de Checkjebon-data: de aanbiedingen voegen we als losse producten toe
 TODAY_ = datetime.date.today().isoformat()

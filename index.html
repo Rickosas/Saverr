@@ -384,6 +384,17 @@
   .switch.on{background:var(--green)}
   :focus-visible{outline:2.5px solid var(--green);outline-offset:2px}
   @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+  .list>.housenote{background:#fffbe0;font-size:12.5px;color:var(--ink);padding:7px 14px 9px 70px;border-top:0}
+  .scanbox{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:4/3;margin:6px 0 12px}
+  .scanbox video{width:100%;height:100%;object-fit:cover;display:block}
+  .scanbox .aim{position:absolute;left:12%;right:12%;top:38%;bottom:38%;border:3px solid var(--label);border-radius:8px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+  .scanbox .msg{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:13px;font-weight:600}
+  .eanrow{display:flex;gap:8px}.eanrow input{flex:1;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit;font-size:16px}
+  .scanfound{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px;margin:4px 0 10px}
+  .scanfound img{width:56px;height:56px;object-fit:contain;border-radius:6px;background:#f1f3f0}
+  .weekcard{display:flex;align-items:center;gap:12px;width:100%;background:var(--label);color:var(--ink);border:0;border-radius:10px;padding:13px 16px;margin:0 0 12px;text-align:left;cursor:pointer;font:inherit;clip-path:polygon(12px 0,100% 0,100% 100%,0 100%,0 12px)}
+  .weekcard span:first-child{flex:1}.weekcard b{display:block;font-size:16px;font-stretch:112%;font-weight:750}.weekcard small{color:#5b5426;font-size:12.5px}
+  .weekcard span:last-child{font-size:22px}
 </style>
 </head>
 <body>
@@ -393,6 +404,7 @@
     <div class="brand">
       <div><div class="logo">saverr<span class="beta">beta</span></div><div class="sub" id="weekLabel">Prijzen laden…</div></div>
       <div class="hbtns">
+        <button class="bell" id="scanBtn" aria-label="Streepjescode scannen" title="Scan een product"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5h3M17 5h3v3M20 16v3h-3M7 19H4v-3M7 9v6M10 9v6M13 9v6M16 9v6"/></svg></button>
         <button class="bell pts" id="ptsBtn" title="Punten"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span id="ptsVal">0</span></button>
         <button class="bell" id="bellBtn" aria-label="Meldingen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20a2 2 0 0 0 4 0"/></svg><span class="dot" id="bellDot"></span></button>
       </div>

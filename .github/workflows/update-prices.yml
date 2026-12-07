@@ -30,6 +30,14 @@ jobs:
           pip install requests
           python3 scripts/fetch_promos.py
 
+      - name: Aanbiedingen via de browser ophalen (PLUS, Hoogvliet)
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          pip install playwright
+          python3 -m playwright install --with-deps chromium
+          python3 scripts/fetch_browser.py
+
       - name: App-data bouwen
         run: python3 scripts/build_data.py /tmp/checkjebon
 
