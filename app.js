@@ -822,7 +822,7 @@ function openWeekDeals(){
 async function maybeWeekly(){
   if(st.weekShown===WEEK) return;
   const ds=weekDeals(); st.weekShown=WEEK; save();
-  if(!ds.length || !st.since) return;            // nieuwe gebruikers niet meteen overvallen
+  if(!ds.length || !st.since || weekOf(st.since)===WEEK) return;   // nieuwe gebruikers niet meteen overvallen: pas vanaf hun tweede week
   setTimeout(openWeekDeals, 900);
   if(st.notif && 'Notification' in window && Notification.permission==='granted'){
     const body=`${ds.length} van je favorieten ${ds.length===1?'is':'zijn'} deze week in de aanbieding: ${ds.slice(0,3).map(a=>a.name+' bij '+S(a.sid).name).join(', ')}${ds.length>3?' en meer':''}.`;
