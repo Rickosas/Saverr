@@ -11,7 +11,7 @@ async def main():
             res = collections.defaultdict(list)
             def host(u): return u.split('/')[2]
             page.on('response', lambda r: res[host(r.url)].append(r.status) if r.request.resource_type == 'image' else None)
-            page.on('requestfailed', lambda r: res[host(r.url)].append('FAIL ' + (r.failure or '')[:60]) if r.request.resource_type == 'image' else None)
+            page.on('requestfailed', lambda r: res[host(r.url)].append('FAIL ' + (r.failure or '')[:60]) if r.resource_type == 'image' else None)
             await page.goto('https://rickosas.github.io/Saverr/', wait_until='networkidle', timeout=90000)
             await page.wait_for_timeout(2500)
             await page.evaluate("document.querySelector('[data-tab=browse]').click()")
