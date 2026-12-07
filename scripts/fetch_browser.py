@@ -22,6 +22,9 @@ def euro(v): return f'{v:.2f}'.replace('.', ',')
 
 def nice(label):
     label = re.sub(r'\s+', ' ', label or '').strip()
+    label = re.sub(r'(\d)\s*\+\s*(\d)', r'\1+\2', label)          # '1 + 1' → '1+1'
+    label = re.sub(r'\bGratis\b', 'gratis', label)
+    label = re.sub(r'(\d)\s+%', r'\1%', label)
     return label[:1].upper() + label[1:].lower() if label.isupper() else label
 
 
@@ -64,6 +67,7 @@ async def fetch_plus():
                 lab = nice(o.get('DisplayInfo_PromotionBasedLabel') or '') or nice(o.get('DisplayInfo_Label') or '')
                 name = ' '.join(x for x in (o.get('Brand'), o.get('Name')) if x).strip()
                 size = (o.get('Example') or o.get('Package') or '').replace('Per ', '')
+                if size.lower().startswith('bijv'): size = ''
                 sku = str(o.get('Product_SKU') or '')
                 single = o.get('IsSingleProduct') and sku
                 if not MECH.search(lab or ''):
@@ -134,8 +138,9 @@ async def fetch_hoogvliet():
             end = (meta.get('valid_to') or '')[:10]
             if p.get('is_promotion_online_only') or (end and end < TODAY): continue
             if not (fin and reg and fin < reg) and not re.search(r'gratis|halve', lab, re.I): continue
+            if not MECH.search(lab or ''): lab = 'Actie €' + euro(fin)     # 'per fles', 'per doos' e.d. is geen actie-uitleg
             offers.append(dict(sku=p.get('sku'), name=p.get('display_name') or p.get('name') or '', price=fin, strike=reg if reg > fin else 0,
-                               size='', link='https://www.hoogvliet.com/aanbiedingen', label=lab or ('Actie €' + euro(fin)), until=end,
+                               size='', link='https://www.hoogvliet.com/aanbiedingen', label=lab, until=end,
                                img=(p.get('thumbnail') or {}).get('url') or ''))
     print('Hoogvliet:', len(offers), 'aanbiedingen')
     return offers
