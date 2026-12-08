@@ -33,6 +33,13 @@ for x in p['products']:
     for sid, v in x['st'].items():
         u = img_src(sid, v[6] if len(v) > 6 else '', v[3])
         if u: urls.append(u)
+# ook alle actuele aanbiedingen uit het hele assortiment
+import gzip
+c = json.load(gzip.open('data/catalog.json.gz', 'rt', encoding='utf-8'))
+for r in c['rows']:
+    if len(r) > 6 and r[6]:
+        u = img_src(c['stores'][r[0]], r[7] if len(r) > 7 else '', r[4])
+        if u: urls.append(u)
 urls = list(dict.fromkeys(urls))
 os.makedirs('pimg', exist_ok=True)
 mp, cache = {}, {}
@@ -42,9 +49,9 @@ for u in urls:
         if fetch not in cache:
             r = requests.get(fetch, headers=UA, timeout=20)
             if r.status_code != 200 or len(r.content) < 200: cache[fetch] = None; continue
-            im = Image.open(io.BytesIO(r.content)).convert('RGB'); im.thumbnail((120, 120))
+            im = Image.open(io.BytesIO(r.content)).convert('RGB'); im.thumbnail((96, 96))
             name = hashlib.md5(fetch.encode()).hexdigest()[:12] + '.jpg'
-            im.save('pimg/' + name, 'JPEG', quality=70); cache[fetch] = name
+            im.save('pimg/' + name, 'JPEG', quality=62); cache[fetch] = name
         if cache[fetch]: mp[u] = cache[fetch]
     except Exception:
         cache[fetch] = None
