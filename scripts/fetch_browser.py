@@ -157,13 +157,13 @@ async def main():
         except Exception: prev = {}
     out = dict(updated=TODAY, plus_items={}, plus_offers=[], hoogvliet_offers=[])
     try:
-        out['plus_items'], out['plus_offers'] = await fetch_plus()
+        out['plus_items'], out['plus_offers'] = await asyncio.wait_for(fetch_plus(), 300)     # max 5 minuten per winkel
     except Exception as e:
-        print('PLUS mislukt:', e)
+        print('PLUS mislukt:', repr(e))
     try:
-        out['hoogvliet_offers'] = await fetch_hoogvliet()
+        out['hoogvliet_offers'] = await asyncio.wait_for(fetch_hoogvliet(), 300)
     except Exception as e:
-        print('Hoogvliet mislukt:', e)
+        print('Hoogvliet mislukt:', repr(e))
     # terugvallen op gisteren als een winkel vandaag niets gaf
     for k in ('plus_items', 'plus_offers', 'hoogvliet_offers'):
         if not out[k] and prev.get(k):
