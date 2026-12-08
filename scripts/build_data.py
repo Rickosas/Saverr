@@ -331,6 +331,110 @@ if aldi_offers:
         name, price, strike, unit, slug, lab, until = a[:7]
         row = [ai, name, strike, unit, slug, 0, [lab, 1, price, until or ''], a[7] if len(a) > 7 else '']
         rows.append(row); drops.append(row)
+# ---------------------------------------------------------------- voorbeeldfoto's
+# Producten zonder eigen foto krijgen de foto van een vergelijkbaar product (bijv. 'beschuit', 'griekse yoghurt'),
+# bij voorkeur uit dezelfde winkel. In de app staat er dan 'voorbeeldfoto' bij. De waarde begint met '~'.
+def full_img(store, v, link):
+    v = str(v or '')
+    if store == 'poiesz' and (v == 'P' or v.isdigit()):
+        pid = v if v.isdigit() else str(link or '').rstrip('/').rsplit('/', 1)[-1]
+        return f'https://images.poiesz-supermarkten.nl/artikelen/{pid}.png?width=200' if pid else ''
+    if not v or v == 'P': return ''
+    if v.startswith('AHI_'): return f'https://static.ah.nl/dam/product/{v}?revLabel=1&rendition=200x200_JPG&fileType=binary'
+    if re.search(r'web-fileserver\.(dirk|dekamarkt)\.nl', v): return v.split('?')[0] + '?width=200'
+    return v if v.startswith('http') else ''
+
+GSTOP = {'met', 'van', 'voor', 'zonder', 'stuks', 'stuk', 'pack', 'fles', 'pakje', 'zak', 'blik', 'pot', 'gram', 'liter', 'extra', 'mini',
+         'maxi', 'groot', 'klein', 'family', 'familie', 'bak', 'dubbelpak', 'voordeelpak', 'multipack', 'per', 'kilo', 'plus', 'jumbo', 'lidl',
+         'dirk', 'hoogvliet', 'spar', 'vomar', 'poiesz', 'deka', 'dekamarkt', 'beste', 'biologisch', 'bio', 'nieuw', 'actie', 'aanbieding'}
+GADJ = {'naturel', 'rood', 'rode', 'donker', 'licht', 'mager', 'halfvol', 'halfvolle', 'volle', 'zero', 'original', 'origineel', 'fijn', 'grof',
+        'zoet', 'zout', 'pittig', 'mild', 'vers', 'verse', 'romig', 'heel', 'hele', 'half', 'bruin', 'bruine', 'witte', 'wit', 'zwart', 'groen',
+        'groene', 'gele', 'geel', 'klassiek', 'vloeibaar', 'lekker', 'krokant', 'gezouten', 'ongezouten', 'hollandse', 'hollands', 'italiaanse',
+        'franse', 'griekse', 'turkse', 'belgische', 'gerookte', 'gegrilde', 'gebakken', 'gekookte', 'vegan', 'vegetarisch', 'light', 'smaak'}
+GFLAV = {'aardbei', 'aardbeien', 'banaan', 'perzik', 'abrikoos', 'kers', 'kersen', 'framboos', 'frambozen', 'citroen', 'limoen', 'sinaasappel',
+         'mango', 'vanille', 'chocolade', 'karamel', 'munt', 'appel', 'peer', 'bosvruchten', 'kokos', 'hazelnoot', 'premium', 'intense', 'classic',
+         'blauw', 'blauwe', 'roze', 'oranje', 'paars', 'grijs', 'zilver', 'goud', 'meter', 'stuks', 'pakket', 'deluxe', 'limited', 'edition',
+         'strawberry', 'cherry', 'lemon', 'orange', 'peach', 'mint', 'sugar', 'free'}
+def gwords(name):
+    ws = re.sub(r'[^a-zà-ÿ ]', ' ', (name or '').lower()).split()
+    return [w for w in ws if len(w) >= 4 and w not in GSTOP]
+
+_pool = {}          # woord -> lijst van (winkel, foto, woorden)
+_df = {}
+_cands = []
+for r in rows:
+    s = stores_present[r[0]]
+    u = full_img(s, r[7] if len(r) > 7 else '', r[4])
+    if not u: continue
+    ws = set(gwords(r[1]))
+    if not ws: continue
+    _cands.append((s, u, ws))
+for i, (s, u, ws) in enumerate(_cands):
+    for w in ws:
+        _df[w] = _df.get(w, 0) + 1
+        lst = _pool.setdefault(w, [])
+        if len(lst) < 400: lst.append(i)
+import math
+_N = max(1, len(_cands))
+_cache = {}
+def generic_photo(store, name):
+    ws = gwords(name)
+    first = ws[0] if ws else ''
+    # het eerste woord is vaak het merk: er moet minstens één ander zelfstandig woord overeenkomen
+    nouns = [w for w in ws[1:] if w not in GADJ and w in _pool] if len(ws) > 1 else [w for w in ws if w not in GADJ and w in _pool]
+    if not nouns: return ''
+    total = sum(math.log(_N / _df.get(w, 1)) for w in set(ws))    # onbekende woorden tellen zwaar mee
+    key = (store, ' '.join(sorted(set(ws))))
+    if key in _cache: return _cache[key]
+    score = {}
+    for w in set(ws):
+        if w not in _pool: continue
+        idf = math.log(_N / _df[w])
+        for i in _pool[w]: score[i] = score.get(i, 0) + idf
+    best, bs = '', 0
+    for i, sc in score.items():
+        s, u, cws = _cands[i]
+        if not any(n in cws for n in nouns): continue          # het hoofdwoord (zoals 'beschuit', 'yoghurt') moet overeenkomen
+        if sc < 0.6 * total: continue                          # het grootste deel van de naam moet kloppen
+        sc = sc - 0.15 * len(cws - set(ws)) + (0.5 if s == store else 0)
+        if sc > bs: best, bs = u, sc
+    _cache[key] = '~' + best if best else ''
+    return _cache[key]
+
+# tweede, ruimere ronde: alleen het hoofdwoord (meestal het laatste woord: 'Golden Fresh Spaghetti' → spaghetti)
+_head_cache = {}
+def head_photo(store, name):
+    # van achter naar voren het eerste woord dat een soort product is (geen smaak, kleur of 'premium')
+    ws = [w for w in gwords(name) if w not in GADJ and w not in GFLAV and w in _pool]
+    if not ws: return ''
+    h = ws[-1]
+    k = (store, h)
+    if k in _head_cache: return _head_cache[k]
+    best, bs = '', -1e9
+    for i in _pool[h]:
+        s, u, cws = _cands[i]
+        sc = -len(cws) + (2 if s == store else 0)      # zo 'kaal' mogelijk product: 'AH Spaghetti' boven 'AH Spaghetti bolognese kant-en-klaar'
+        if sc > bs: best, bs = u, sc
+    _head_cache[k] = '~' + best if best else ''
+    return _head_cache[k]
+def any_photo(store, name): return generic_photo(store, name) or head_photo(store, name)
+
+_filled = 0
+for r in rows:
+    if len(r) > 7 and r[7]: continue
+    g = any_photo(stores_present[r[0]], r[1])
+    if g:
+        while len(r) < 8: r.append('')
+        r[7] = g; _filled += 1
+for p_ in products:
+    for s, v in p_['st'].items():
+        if len(v) > 6 and v[6]: continue
+        g = any_photo(s, v[1])
+        if g:
+            while len(v) < 7: v.append('')
+            v[6] = g
+print(f'Voorbeeldfoto\'s toegevoegd: {_filled} van {len(rows)} producten (eigen foto: {len(_cands)})')
+
 def deal_ratio(r):  # lager = betere deal
     return min(r[6][2] / r[2] if r[6] else 1, r[2] / r[5] if r[5] else 1)
 drops.sort(key=deal_ratio)

@@ -84,6 +84,7 @@ function imgSrc(sid, v, link){
   if(sid==='poiesz' && (v==='P' || /^\d+$/.test(String(v)))) return POIESZ_IMG(/^\d+$/.test(String(v)) ? v : String(link||'').split('/').pop());
   if(!v || v==='P') return '';
   v=String(v);
+  if(v.startsWith('~')) return v.slice(1)+'#voorbeeldfoto';     // foto van een vergelijkbaar product
   if(v.startsWith('AHI_')) return AH_IMG(v);
   if(/web-fileserver\.(dirk|dekamarkt)\.nl/.test(v)) return v.split('?')[0]+'?width=200';   // kleine versie (origineel is soms 2 MB)
   return v;
@@ -94,7 +95,7 @@ const badge = sid => '<span class="sb" style="background:'+S(sid).color+'">'+S(s
 const picStore = (src, fallback, sid) => pic(src, fallback).replace(/<\/div>$/, badge(sid)+'</div>');
 const rowImg = (r,src) => imgSrc(rowStore(r,src), r[7], r[4]);
 /* plaatje met emoji als terugval als de foto niet laadt */
-const pic = (src, fallback, extra='') => `<div class="emoji pic" ${extra}>${fallback}${src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</div>`;
+const pic = (src, fallback, extra='') => `<div class="emoji pic${src&&src.endsWith('#voorbeeldfoto')?' gen':''}" ${extra}${src&&src.endsWith('#voorbeeldfoto')?' title="Voorbeeldfoto: dit is een vergelijkbaar product"':''}>${fallback}${src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</div>`;
 const liveDrops = () => DROPS.filter(r=>rowPromo(r)||r[5]);   // zonder Lidl Plus-deals als je die app niet hebt
 const rowNow = r => rowPromo(r) ? rowPromo(r)[2] : r[2];
 const rowWas = r => rowPromo(r) ? Math.max(r[2], r[5]||0) : r[5];
