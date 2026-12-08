@@ -1,0 +1,19 @@
+name: Foto's voor het voorbeeld
+# Handmatig starten: zet kleine productfoto's op de tak 'preview-photos' (voor het voorbeeld in Claude)
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          pip install requests pillow
+          python3 scripts/preview_photos.py
+      - run: |
+          cd pimg
+          git init -q -b preview-photos
+          git config user.name "saverr-bot"; git config user.email "saverr-bot@users.noreply.github.com"
+          git add . && git commit -q -m "Foto's voor het voorbeeld"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" preview-photos
